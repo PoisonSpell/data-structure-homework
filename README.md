@@ -31,7 +31,7 @@ Windows + MinGW 控制台为 GBK 时，编译追加 `-fexec-charset=GBK`，否�
 bash coursework/tests/smoke_test.sh
 ```
 
-脚本用 `-Wall -Wextra` 编译两个程序，喂入脚本化操作序列并断言 22 条关键输出；开发过程中另用 `-fsanitize=address,undefined` 验证过无内存错误、无未定义行为、退出无内存泄漏。
+脚本用 `-Wall -Wextra` 编译两个程序，喂入脚本化操作序列并断言 24 条关键输出；开发过程中另用 `-fsanitize=address,undefined` 验证过无内存错误、无未定义行为、退出无内存泄漏。
 
 ## 仓库结构
 

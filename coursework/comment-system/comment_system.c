@@ -1,178 +1,254 @@
 /*
- * 数据结构课程设计 2：模拟抖音评论系统
+ * 模拟抖音评论系统实现
  * ------------------------------------------------------------
- * 用多叉树表示「主评论 - 回复 - 回复的回复」的嵌套关系：
+ * 用多叉树实现「主评论 - 回复 - 回复的回复」的嵌套关系：
  *   · 每条评论是一个 CommentNode，回复是它的子节点；
- *   · 所有主评论构成一个森林（CommentSystem.roots）；
- *   · 子节点用动态数组存放，容量不足时按 2 倍扩容。
+ *   · 所有主评论组成一片森林（CommentSystem.rootComments）；
+ *   · 子节点用动态数组存放，容量不足时按 2 倍 realloc。
  *
- * 功能：发布主评论、回复评论、先序/后序遍历、按 ID 查找、按作者搜索、
- *       点赞、删除（连同整棵回复子树）、统计。
+ * 按教程十个阶段实现：
+ *   一、项目基础搭建（头文件 + 宏定义）
+ *   二、数据结构定义（CommentNode / CommentSystem）
+ *   三、树的基本操作（创建节点、添加回复、初始化系统、添加主评论）
+ *   四、树的遍历（前序 displayComment、后序 postOrderTraverse、显示全部）
+ *   五、查找操作（按 ID、按作者）
+ *   六、删除操作（从父节点移除、级联删除、从系统删除）
+ *   七、统计和辅助功能（统计数量、树深度、点赞、输入评论信息）
+ *   八、菜单系统（主菜单、查找子菜单）
+ *   九、主程序整合
+ *   十、测试和调试
  *
- * 编译：gcc -Wall -Wextra comment_system.c -o comment_system
- * 运行：./comment_system
- * 说明：Windows 控制台若为 GBK，编译时追加 -fexec-charset=GBK
+ * 编译（教程第十阶段）：
+ *   gcc comment_system.c -o comment_system
+ * 运行：
+ *   ./comment_system
  * ------------------------------------------------------------
  */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+/* ======================= 第一阶段：项目基础搭建 ======================= */
 
-#define MAX_CONTENT_LEN        512  /* 评论内容长度（含 '\0'） */
-#define MAX_AUTHOR_LEN          64  /* 作者名长度（含 '\0'） */
-#define MAX_DEPTH                3  /* 最大嵌套深度：0=主评论，1~3=回复层 */
-#define INIT_CHILDREN_CAPACITY   4  /* 子节点数组初始容量 */
+#include <stdio.h>   // 用于输入输出（printf, scanf, fgets等）
+#include <stdlib.h>  // 用于动态内存分配（malloc, free, realloc）
+#include <string.h>  // 用于字符串操作（strcpy, strcmp, strlen等）
+#include <time.h>    // 用于时间戳生成（time）
 
-/* ============================== 数据结构 ============================== */
+#define MAX_CONTENT_LEN 512      // 评论内容最大长度
+#define MAX_AUTHOR_LEN 64        // 作者名称最大长度
+#define MAX_DEPTH 3              // 最大嵌套深度（抖音限制3层）
+#define INIT_CHILDREN_CAPACITY 4 // 初始子节点数组容量
 
+/* ======================= 第二阶段：数据结构定义 ======================= */
+
+// 评论节点结构体（多叉树节点）
 typedef struct CommentNode {
-    int id;                             /* 全局唯一编号，从 1 开始 */
-    char author[MAX_AUTHOR_LEN];        /* 作者 */
-    char content[MAX_CONTENT_LEN];      /* 评论内容 */
-    int likes;                          /* 点赞数 */
-    int depth;                          /* 所在层级，主评论为 0 */
-    struct CommentNode *parent;         /* 父评论，主评论为 NULL */
-    struct CommentNode **children;      /* 子评论（回复）动态数组 */
-    int childCount;                     /* 已有回复数 */
-    int childCapacity;                  /* 子数组容量 */
+    int id;                      // 评论ID（唯一标识）
+    char content[MAX_CONTENT_LEN]; // 评论内容
+    char author[MAX_AUTHOR_LEN];   // 作者名称
+    time_t timestamp;              // 时间戳
+    int likeCount;                 // 点赞数
+
+    // 树结构部分
+    struct CommentNode* parent;     // 父节点指针（NULL表示主评论）
+    struct CommentNode** children;   // 子节点数组（动态分配）
+
+    int childCount;                // 当前子节点数量
+    int childCapacity;              // 子节点数组容量
+    int depth;                     // 嵌套深度（0表示主评论）
 } CommentNode;
 
+// 评论系统结构体（管理所有评论）
 typedef struct {
-    CommentNode **roots;                /* 森林：所有主评论 */
-    int rootCount;
-    int rootCapacity;
-    int nextId;                         /* 下一个可用编号 */
-    int totalCount;                     /* 全部评论（含回复）总数 */
+    CommentNode** rootComments;  // 主评论数组（森林）
+    int rootCount;               // 主评论数量
+    int rootCapacity;            // 主评论数组容量
+    int nextId;                  // 下一个可用的评论ID
 } CommentSystem;
 
-/* ============================== 输入辅助 ============================== */
+/* ==================== 第三阶段：树的基本操作实现 ==================== */
 
-static void readLine(const char *prompt, char *buf, int size)
-{
-    size_t len;
-
-    printf("%s", prompt);
-    if (fgets(buf, size, stdin) == NULL) {
-        buf[0] = '\0';
-        return;
-    }
-    len = strlen(buf);
-    if (len > 0 && buf[len - 1] == '\n') {
-        buf[len - 1] = '\0';
-        return;
-    }
-    while (getchar() != '\n' && !feof(stdin)) {
-        /* 丢弃超长部分，避免污染下一次输入 */
-    }
-}
-
-static int readInt(const char *prompt, int *value)
-{
-    char line[32];
-    char extra;
-
-    readLine(prompt, line, sizeof(line));
-    return sscanf(line, "%d %c", value, &extra) == 1;
-}
-
-/* ============================== 基本操作 ============================== */
-
-static void initCommentSystem(CommentSystem *sys)
-{
-    sys->roots = NULL;
-    sys->rootCount = 0;
-    sys->rootCapacity = 0;
-    sys->nextId = 1;
-    sys->totalCount = 0;
-}
-
-/*
- * 创建评论节点：只负责申请内存与拷贝字段，
- * 挂到哪个父节点由 addRootComment / addReply 决定。
- */
-static CommentNode *createCommentNode(int id, const char *author,
-                                      const char *content, int depth)
-{
-    CommentNode *node = (CommentNode *)malloc(sizeof(CommentNode));
-
+// 创建新的评论节点
+CommentNode* createCommentNode(int id, char* content, char* author) {
+    CommentNode* node = (CommentNode*)malloc(sizeof(CommentNode));
     if (node == NULL) {
-        printf("[错误] 内存不足，评论创建失败。\n");
+        printf("内存分配失败！\n");
         return NULL;
     }
-    node->children = (CommentNode **)malloc(
-        sizeof(CommentNode *) * INIT_CHILDREN_CAPACITY);
-    if (node->children == NULL) {
-        printf("[错误] 内存不足，评论创建失败。\n");
-        free(node);
-        return NULL;
-    }
+
+    // 初始化基本字段
     node->id = id;
-    snprintf(node->author, MAX_AUTHOR_LEN, "%s", author);
-    snprintf(node->content, MAX_CONTENT_LEN, "%s", content);
-    node->likes = 0;
-    node->depth = depth;
+    strcpy(node->content, content);
+    strcpy(node->author, author);
+    node->timestamp = time(NULL);
+    node->likeCount = 0;
+
+    // 初始化树结构字段
     node->parent = NULL;
+    node->children = NULL;
     node->childCount = 0;
-    node->childCapacity = INIT_CHILDREN_CAPACITY;
+    node->childCapacity = 0;
+    node->depth = 0;
+
     return node;
 }
 
-/* 子节点数组扩容，成功返回 1 */
-static int growChildren(CommentNode *node)
-{
-    int newCapacity = node->childCapacity * 2;
-    CommentNode **grown = (CommentNode **)realloc(
-        node->children, sizeof(CommentNode *) * (size_t)newCapacity);
-
-    if (grown == NULL) {
-        printf("[错误] 内存不足，无法继续添加回复。\n");
+// 添加回复（建立父子关系）
+int addReply(CommentNode* parent, CommentNode* reply) {
+    // 检查深度限制
+    if (parent->depth >= MAX_DEPTH) {
+        printf("超过最大嵌套深度（%d层）！无法添加回复。\n", MAX_DEPTH);
         return 0;
     }
-    node->children = grown;
-    node->childCapacity = newCapacity;
+
+    // 检查是否需要扩展数组
+    if (parent->childCount >= parent->childCapacity) {
+        int newCapacity = (parent->childCapacity == 0) ?
+                           INIT_CHILDREN_CAPACITY :
+                           parent->childCapacity * 2;
+
+        CommentNode** newChildren = (CommentNode**)realloc(
+            parent->children,
+            newCapacity * sizeof(CommentNode*)
+        );
+
+        if (newChildren == NULL) {
+            printf("内存扩展失败！\n");
+            return 0;
+        }
+
+        parent->children = newChildren;
+        parent->childCapacity = newCapacity;
+    }
+
+    // 建立父子关系
+    parent->children[parent->childCount] = reply;
+    reply->parent = parent;
+    reply->depth = parent->depth + 1;
+    parent->childCount++;
+
+    printf("回复添加成功！\n");
     return 1;
 }
 
-/* 发布主评论，成功返回评论编号，失败返回 0 */
-static int addRootComment(CommentSystem *sys, const char *author,
-                          const char *content)
-{
-    CommentNode *node;
+// 初始化评论系统
+void initCommentSystem(CommentSystem* system) {
+    system->rootComments = NULL;
+    system->rootCount = 0;
+    system->rootCapacity = 0;
+    system->nextId = 1;
+}
 
-    if (sys->rootCount == sys->rootCapacity) {
-        int newCapacity = sys->rootCapacity == 0 ? 4 : sys->rootCapacity * 2;
-        CommentNode **grown = (CommentNode **)realloc(
-            sys->roots, sizeof(CommentNode *) * (size_t)newCapacity);
-        if (grown == NULL) {
-            printf("[错误] 内存不足，无法发布主评论。\n");
+// 添加主评论
+int addRootComment(CommentSystem* system, CommentNode* comment) {
+    // 检查是否需要扩展数组
+    if (system->rootCount >= system->rootCapacity) {
+        int newCapacity = (system->rootCapacity == 0) ?
+                           INIT_CHILDREN_CAPACITY :
+                           system->rootCapacity * 2;
+
+        CommentNode** newRoots = (CommentNode**)realloc(
+            system->rootComments,
+            newCapacity * sizeof(CommentNode*)
+        );
+
+        if (newRoots == NULL) {
+            printf("内存扩展失败！\n");
             return 0;
         }
-        sys->roots = grown;
-        sys->rootCapacity = newCapacity;
+
+        system->rootComments = newRoots;
+        system->rootCapacity = newCapacity;
     }
-    node = createCommentNode(sys->nextId, author, content, 0);
-    if (node == NULL) {
-        return 0;
-    }
-    sys->roots[sys->rootCount++] = node;
-    sys->totalCount++;
-    return sys->nextId++;
+
+    // 确保是主评论
+    comment->parent = NULL;
+    comment->depth = 0;
+
+    // 添加到主评论数组
+    system->rootComments[system->rootCount] = comment;
+    system->rootCount++;
+
+    printf("Add repley success！\n");
+    return 1;
 }
 
-/* 按编号查找评论（先序遍历整片森林） */
-static CommentNode *findInSubtree(CommentNode *node, int id)
-{
-    CommentNode *found;
+/* ======================= 第四阶段：树的遍历实现 ======================= */
 
-    if (node == NULL) {
-        return NULL;
+// 前序遍历：先显示当前评论，再显示子评论
+void displayComment(CommentNode* node, int indent) {
+    if (node == NULL) return;
+
+    // 打印缩进（表示层级）
+    for (int i = 0; i < indent; i++) {
+        printf("  ");  // 每层缩进2个空格
     }
-    if (node->id == id) {
-        return node;
-    }
+
+    // 显示评论内容
+    printf("[%s] %s (点赞: %d, ID: %d)\n",
+            node->author,
+            node->content,
+            node->likeCount,
+           node->id);
+
+    // 递归显示所有子评论
     for (int i = 0; i < node->childCount; i++) {
-        found = findInSubtree(node->children[i], id);
+        displayComment(node->children[i], indent + 1);
+    }
+}
+
+// 后序遍历：先处理子节点，再处理当前节点
+void postOrderTraverse(CommentNode* node, void (*visit)(CommentNode*)) {
+    if (node == NULL) return;
+
+    // 先遍历所有子节点
+    for (int i = 0; i < node->childCount; i++) {
+        postOrderTraverse(node->children[i], visit);
+    }
+
+    // 再处理当前节点
+    visit(node);
+}
+
+// 显示所有主评论及其回复
+void displayAllComments(CommentSystem* system) {
+    if (system->rootCount == 0) {
+        printf("暂无评论！\n");
+        return;
+    }
+
+    printf("\n========== 评论列表 ==========\n");
+    for (int i = 0; i < system->rootCount; i++) {
+        printf("\n--- 主评论 %d ---\n", i + 1);
+        displayComment(system->rootComments[i], 0);
+    }
+    printf("\n==============================\n\n");
+}
+
+/* ======================= 第五阶段：查找操作实现 ======================= */
+
+// 深度优先搜索：根据ID查找评论
+CommentNode* findCommentById(CommentNode* root, int id) {
+    if (root == NULL) return NULL;
+
+    // 如果当前节点匹配，直接返回
+    if (root->id == id) {
+        return root;
+    }
+
+    // 在子树中递归查找
+    for (int i = 0; i < root->childCount; i++) {
+        CommentNode* found = findCommentById(root->children[i], id);
+        if (found != NULL) {
+            return found;
+        }
+    }
+
+    return NULL;
+}
+
+// 在整个系统中查找评论
+CommentNode* findCommentInSystem(CommentSystem* system, int id) {
+    for (int i = 0; i < system->rootCount; i++) {
+        CommentNode* found = findCommentById(system->rootComments[i], id);
         if (found != NULL) {
             return found;
         }
@@ -180,449 +256,400 @@ static CommentNode *findInSubtree(CommentNode *node, int id)
     return NULL;
 }
 
-static CommentNode *findCommentById(CommentSystem *sys, int id)
-{
-    for (int i = 0; i < sys->rootCount; i++) {
-        CommentNode *found = findInSubtree(sys->roots[i], id);
-        if (found != NULL) {
-            return found;
+// 查找某个作者的所有评论
+void findCommentsByAuthor(CommentNode* root, char* author,
+                           CommentNode** results, int* count, int maxResults) {
+    if (root == NULL || *count >= maxResults) return;
+
+    // 如果当前节点匹配，添加到结果数组
+    if (strcmp(root->author, author) == 0) {
+        results[*count] = root;
+        (*count)++;
+    }
+
+    // 递归查找子树
+    for (int i = 0; i < root->childCount; i++) {
+        findCommentsByAuthor(root->children[i], author, results, count, maxResults);
+    }
+}
+
+/* ======================= 第六阶段：删除操作实现 ======================= */
+
+// 从父节点的子节点数组中移除指定节点
+void removeFromParent(CommentNode* parent, CommentNode* child) {
+    if (parent == NULL || child == NULL) return;
+
+    // 查找子节点在数组中的位置
+    int index = -1;
+    for (int i = 0; i < parent->childCount; i++) {
+        if (parent->children[i] == child) {
+            index = i;
+            break;
         }
     }
-    return NULL;
-}
 
-/* 回复某条评论，成功返回新评论编号，失败返回 0 */
-static int addReply(CommentSystem *sys, int parentId, const char *author,
-                    const char *content)
-{
-    CommentNode *parent = findCommentById(sys, parentId);
-    CommentNode *node;
-
-    if (parent == NULL) {
-        printf("找不到编号为 #%d 的评论。\n", parentId);
-        return 0;
-    }
-    if (parent->depth >= MAX_DEPTH) {
-        printf("已到达最大嵌套深度（%d 层回复），不能再回复 #%d。\n",
-               MAX_DEPTH, parentId);
-        return 0;
-    }
-    if (parent->childCount == parent->childCapacity && !growChildren(parent)) {
-        return 0;
-    }
-    node = createCommentNode(sys->nextId, author, content, parent->depth + 1);
-    if (node == NULL) {
-        return 0;
-    }
-    node->parent = parent;
-    parent->children[parent->childCount++] = node;
-    sys->totalCount++;
-    return sys->nextId++;
-}
-
-/* ============================== 遍历与显示 ============================== */
-
-static void printIndent(int depth, const char *branch)
-{
-    for (int i = 0; i < depth; i++) {
-        printf("    ");
-    }
-    if (branch != NULL) {
-        printf("%s", branch);
-    }
-}
-
-/* 显示单条评论（按层级缩进） */
-static void displayComment(const CommentNode *node)
-{
-    if (node == NULL) {
+    if (index == -1) {
+        printf("未找到子节点！\n");
         return;
     }
-    printIndent(node->depth, node->depth > 0 ? "└─ " : NULL);
-    printf("#%d %s  赞:%d\n", node->id, node->author, node->likes);
-    printIndent(node->depth, node->depth > 0 ? "   " : "   ");
-    printf("%s\n", node->content);
+
+    // 将后面的元素前移
+    for (int i = index; i < parent->childCount - 1; i++) {
+        parent->children[i] = parent->children[i + 1];
+    }
+
+    parent->childCount--;
 }
 
-/* 先序遍历：先显示自己，再依次显示每棵回复子树 */
-static void preOrderTraverse(const CommentNode *node)
-{
-    if (node == NULL) {
-        return;
+// 删除评论及其所有子评论（级联删除）
+void deleteComment(CommentNode* node) {
+    if (node == NULL) return;
+
+    // 先删除所有子评论（后序遍历）
+    for (int i = node->childCount - 1; i >= 0; i--) {
+        deleteComment(node->children[i]);
     }
-    displayComment(node);
-    for (int i = 0; i < node->childCount; i++) {
-        preOrderTraverse(node->children[i]);
+
+    // 从父节点中移除
+    if (node->parent != NULL) {
+        removeFromParent(node->parent, node);
     }
+
+    // 释放子节点数组内存
+    if (node->children != NULL) {
+        free(node->children);
+    }
+
+    // 释放节点本身
+    free(node);
 }
 
-/* 后序遍历：先显示全部回复，最后显示自己（自底向上，可用于统计与释放） */
-static void postOrderTraverse(const CommentNode *node)
-{
-    if (node == NULL) {
-        return;
-    }
-    for (int i = 0; i < node->childCount; i++) {
-        postOrderTraverse(node->children[i]);
-    }
-    printIndent(node->depth, "· ");
-    printf("#%d %s（直接回复 %d 条）\n", node->id, node->author, node->childCount);
-}
-
-/* 显示整片森林 */
-static void displayAllComments(const CommentSystem *sys)
-{
-    if (sys->totalCount == 0) {
-        printf("\n还没有任何评论。\n");
-        return;
-    }
-    printf("\n全部评论（共 %d 条，其中主评论 %d 条、回复 %d 条）：\n",
-           sys->totalCount, sys->rootCount, sys->totalCount - sys->rootCount);
-    printf("----------------------------------------\n");
-    for (int i = 0; i < sys->rootCount; i++) {
-        preOrderTraverse(sys->roots[i]);
-        printf("----------------------------------------\n");
-    }
-}
-
-/* ============================== 查找与统计 ============================== */
-
-/* 统计以 node 为根的子树共有多少条评论（含自己） */
-static int countComments(const CommentNode *node)
-{
-    int total;
-
-    if (node == NULL) {
+// 从系统中删除指定ID的评论
+int deleteCommentFromSystem(CommentSystem* system, int id) {
+    // 查找评论
+    CommentNode* target = findCommentInSystem(system, id);
+    if (target == NULL) {
+        printf("未找到ID为 %d 的评论！\n", id);
         return 0;
     }
-    total = 1;
-    for (int i = 0; i < node->childCount; i++) {
-        total += countComments(node->children[i]);
+
+    // 如果是主评论，从系统中移除
+    if (target->parent == NULL) {
+        // 在主评论数组中查找并移除
+        for (int i = 0; i < system->rootCount; i++) {
+            if (system->rootComments[i] == target) {
+                // 将后面的元素前移
+                for (int j = i; j < system->rootCount - 1; j++) {
+                    system->rootComments[j] = system->rootComments[j + 1];
+                }
+                system->rootCount--;
+                break;
+            }
+        }
+    }
+
+    // 删除评论及其所有子评论
+    deleteComment(target);
+
+    printf("评论 %d 及其所有回复已删除！\n", id);
+    return 1;
+}
+
+/* ==================== 第七阶段：统计和辅助功能实现 ==================== */
+
+// 统计某个评论及其所有子评论的总数
+int countAllComments(CommentNode* root) {
+    if (root == NULL) return 0;
+
+    int count = 1;  // 当前节点
+
+    // 递归统计所有子节点
+    for (int i = 0; i < root->childCount; i++) {
+        count += countAllComments(root->children[i]);
+    }
+
+    return count;
+}
+
+// 统计系统中的总评论数
+int countTotalComments(CommentSystem* system) {
+    int total = 0;
+    for (int i = 0; i < system->rootCount; i++) {
+        total += countAllComments(system->rootComments[i]);
     }
     return total;
 }
 
-/* 最大层级：没有评论返回 -1 */
-static int getMaxDepthInSubtree(const CommentNode *node)
-{
-    int deepest = node->depth;
+// 计算树的最大深度
+int getTreeDepth(CommentNode* root) {
+    if (root == NULL) return 0;
+    if (root->childCount == 0) return 1;
 
-    for (int i = 0; i < node->childCount; i++) {
-        int childDepth = getMaxDepthInSubtree(node->children[i]);
-        if (childDepth > deepest) {
-            deepest = childDepth;
+    int maxChildDepth = 0;
+    for (int i = 0; i < root->childCount; i++) {
+        int childDepth = getTreeDepth(root->children[i]);
+        if (childDepth > maxChildDepth) {
+            maxChildDepth = childDepth;
         }
     }
-    return deepest;
+
+    return 1 + maxChildDepth;
 }
 
-static int getMaxDepth(const CommentSystem *sys)
-{
-    int deepest = -1;
-
-    for (int i = 0; i < sys->rootCount; i++) {
-        int depth = getMaxDepthInSubtree(sys->roots[i]);
-        if (depth > deepest) {
-            deepest = depth;
-        }
-    }
-    return deepest;
-}
-
-static void displayStatistics(const CommentSystem *sys)
-{
-    printf("\n===== 评论统计 =====\n");
-    printf("主评论数：%d\n", sys->rootCount);
-    printf("评论总数（含回复）：%d\n", sys->totalCount);
-    printf("回复总数：%d\n", sys->totalCount - sys->rootCount);
-    printf("最大嵌套深度：%d 层%s\n", getMaxDepth(sys),
-           getMaxDepth(sys) < 0 ? "（暂无评论）" : "");
-    printf("下一个可用编号：#%d\n", sys->nextId);
-}
-
-static int likeComment(CommentSystem *sys, int id)
-{
-    CommentNode *node = findCommentById(sys, id);
-
-    if (node == NULL) {
-        printf("找不到编号为 #%d 的评论。\n", id);
-        return 0;
-    }
-    node->likes++;
-    printf("已为 #%d %s 的评论点赞，当前赞数：%d\n",
-           node->id, node->author, node->likes);
-    return 1;
-}
-
-/* 按作者搜索，返回命中的评论条数 */
-static int searchInSubtree(const CommentNode *node, const char *author)
-{
-    int hits = 0;
-
-    if (node == NULL) {
-        return 0;
-    }
-    if (strcmp(node->author, author) == 0) {
-        displayComment(node);
-        hits++;
-    }
-    for (int i = 0; i < node->childCount; i++) {
-        hits += searchInSubtree(node->children[i], author);
-    }
-    return hits;
-}
-
-static void searchByAuthor(const CommentSystem *sys, const char *author)
-{
-    int found = 0;
-
-    if (sys->totalCount == 0) {
-        printf("还没有任何评论。\n");
+// 给评论点赞
+void likeComment(CommentNode* comment) {
+    if (comment == NULL) {
+        printf("评论不存在！\n");
         return;
     }
-    printf("\n作者「%s」的评论：\n", author);
-    for (int i = 0; i < sys->rootCount; i++) {
-        found += searchInSubtree(sys->roots[i], author);
-    }
-    if (found == 0) {
-        printf("没有找到该作者的评论。\n");
-    } else {
-        printf("共找到 %d 条。\n", found);
-    }
+
+    comment->likeCount++;
+    printf("评论 %d 点赞成功！当前点赞数：%d\n", comment->id, comment->likeCount);
 }
 
-/* ============================== 删除与释放 ============================== */
+// 输入评论信息
+void inputCommentInfo(char* content, char* author) {
+    printf("请输入评论内容：");
+    fgets(content, MAX_CONTENT_LEN, stdin);
+    content[strcspn(content, "\n")] = 0;  // 移除换行符
 
-static void freeCommentTree(CommentNode *node)
-{
-    if (node == NULL) {
-        return;
-    }
-    for (int i = 0; i < node->childCount; i++) {
-        freeCommentTree(node->children[i]);
-    }
-    free(node->children);
-    free(node);
+    printf("请输入作者名称：");
+    fgets(author, MAX_AUTHOR_LEN, stdin);
+    author[strcspn(author, "\n")] = 0;  // 移除换行符
 }
 
-/*
- * 删除一条评论：连同它下面的整棵回复子树一起删除。
- * 返回被删除的评论条数，找不到返回 -1。
- */
-static int deleteComment(CommentSystem *sys, int id)
-{
-    CommentNode *node = findCommentById(sys, id);
-    CommentNode *parent;
-    int removed;
+/* ======================= 第八阶段：菜单系统实现 ======================= */
 
-    if (node == NULL) {
-        return -1;
-    }
-    removed = countComments(node);
-    parent = node->parent;
-    if (parent == NULL) {
-        for (int i = 0; i < sys->rootCount; i++) {
-            if (sys->roots[i] == node) {
-                for (int j = i; j < sys->rootCount - 1; j++) {
-                    sys->roots[j] = sys->roots[j + 1];
-                }
-                sys->rootCount--;
-                break;
-            }
-        }
-    } else {
-        for (int i = 0; i < parent->childCount; i++) {
-            if (parent->children[i] == node) {
-                for (int j = i; j < parent->childCount - 1; j++) {
-                    parent->children[j] = parent->children[j + 1];
-                }
-                parent->childCount--;
-                break;
-            }
-        }
-    }
-    freeCommentTree(node);
-    sys->totalCount -= removed;
-    return removed;
+// 主菜单
+void showMainMenu() {
+    printf("\n========== 评论系统 ==========\n");
+    printf("1. 添加主评论\n");
+    printf("2. 添加回复\n");
+    printf("3. 显示所有评论\n");
+    printf("4. 查找评论\n");
+    printf("5. 删除评论\n");
+    printf("6. 点赞评论\n");
+    printf("7. 统计信息\n");
+    printf("0. 退出程序\n");
+    printf("================================\n");
+    printf("请选择操作：");
 }
 
-static void freeCommentSystem(CommentSystem *sys)
-{
-    for (int i = 0; i < sys->rootCount; i++) {
-        freeCommentTree(sys->roots[i]);
-    }
-    free(sys->roots);
-    sys->roots = NULL;
-    sys->rootCount = 0;
-    sys->rootCapacity = 0;
-    sys->totalCount = 0;
+// 查找子菜单
+void showSearchMenu() {
+    printf("\n========== 查找评论 ==========\n");
+    printf("1. 根据ID查找\n");
+    printf("2. 根据作者查找\n");
+    printf("0. 返回主菜单\n");
+    printf("================================\n");
+    printf("请选择操作：");
 }
 
-/* ============================== 菜单与主程序 ============================== */
+/* ======================= 第九阶段：主程序整合 ======================= */
 
-static void postComment(CommentSystem *sys)
-{
-    char author[MAX_AUTHOR_LEN];
+int main() {
+    // 1. 声明变量
+    CommentSystem system;
+    initCommentSystem(&system);
+
+    int choice, subChoice;
+    int commentId, parentId;
     char content[MAX_CONTENT_LEN];
-    int id;
-
-    readLine("作者：", author, MAX_AUTHOR_LEN);
-    readLine("内容：", content, MAX_CONTENT_LEN);
-    if (author[0] == '\0' || content[0] == '\0') {
-        printf("[提示] 作者和内容都不能为空，已取消。\n");
-        return;
-    }
-    id = addRootComment(sys, author, content);
-    if (id != 0) {
-        printf("主评论发布成功，编号 #%d。\n", id);
-    }
-}
-
-static void replyComment(CommentSystem *sys)
-{
-    char author[MAX_AUTHOR_LEN];
-    char content[MAX_CONTENT_LEN];
-    int parentId;
-    int id;
-
-    if (!readInt("要回复的评论编号：", &parentId)) {
-        printf("[提示] 请输入数字编号。\n");
-        return;
-    }
-    readLine("作者：", author, MAX_AUTHOR_LEN);
-    readLine("内容：", content, MAX_CONTENT_LEN);
-    if (author[0] == '\0' || content[0] == '\0') {
-        printf("[提示] 作者和内容都不能为空，已取消。\n");
-        return;
-    }
-    id = addReply(sys, parentId, author, content);
-    if (id != 0) {
-        printf("回复成功，编号 #%d。\n", id);
-    }
-}
-
-static void viewComment(CommentSystem *sys)
-{
-    int id;
-    CommentNode *node;
-
-    if (!readInt("要查看的评论编号：", &id)) {
-        printf("[提示] 请输入数字编号。\n");
-        return;
-    }
-    node = findCommentById(sys, id);
-    if (node == NULL) {
-        printf("找不到编号为 #%d 的评论。\n", id);
-        return;
-    }
-    printf("\n该评论及其全部回复：\n");
-    preOrderTraverse(node);
-    printf("该子树共 %d 条评论。\n", countComments(node));
-}
-
-static void removeComment(CommentSystem *sys)
-{
-    int id;
-    int removed;
-
-    if (!readInt("要删除的评论编号：", &id)) {
-        printf("[提示] 请输入数字编号。\n");
-        return;
-    }
-    removed = deleteComment(sys, id);
-    if (removed < 0) {
-        printf("找不到编号为 #%d 的评论。\n", id);
-    } else {
-        printf("已删除 #%d 及其回复，共 %d 条。\n", id, removed);
-    }
-}
-
-static void searchComment(CommentSystem *sys)
-{
     char author[MAX_AUTHOR_LEN];
 
-    readLine("要搜索的作者：", author, MAX_AUTHOR_LEN);
-    if (author[0] == '\0') {
-        printf("[提示] 作者不能为空。\n");
-        return;
-    }
-    searchByAuthor(sys, author);
-}
+    printf("欢迎使用评论系统！\n");
 
-int main(void)
-{
-    CommentSystem sys;
-    int choice;
-
-    initCommentSystem(&sys);
-    printf("==========================================\n");
-    printf("        模拟抖音评论系统（多叉树版）\n");
-    printf("==========================================\n");
-
-    for (;;) {
-        printf("\n===== 主菜单 =====\n");
-        printf("1. 发布主评论\n");
-        printf("2. 回复评论\n");
-        printf("3. 查看全部评论\n");
-        printf("4. 点赞评论\n");
-        printf("5. 按编号查看评论\n");
-        printf("6. 按作者搜索\n");
-        printf("7. 删除评论（含全部回复）\n");
-        printf("8. 查看统计\n");
-        printf("9. 后序遍历（先子后父）\n");
-        printf("0. 退出\n");
-        if (!readInt("请选择：", &choice)) {
-            printf("[提示] 请输入数字选项。\n");
+    // 2. 主循环
+    while (1) {
+        showMainMenu();
+        if (scanf("%d", &choice) != 1) {
+            // 输入不是数字：清掉本行剩余内容后重试；输入流结束则退出
+            printf("无效的选择，请重新输入！\n");
+            if (feof(stdin)) break;
+            while (getchar() != '\n') { }
             continue;
         }
+        getchar(); // 清除输入缓冲区
+
         switch (choice) {
-        case 1:
-            postComment(&sys);
-            break;
-        case 2:
-            replyComment(&sys);
-            break;
-        case 3:
-            displayAllComments(&sys);
-            break;
-        case 4: {
-            int id;
-            if (readInt("要点赞的评论编号：", &id)) {
-                likeComment(&sys, id);
-            } else {
-                printf("[提示] 请输入数字编号。\n");
-            }
-            break;
-        }
-        case 5:
-            viewComment(&sys);
-            break;
-        case 6:
-            searchComment(&sys);
-            break;
-        case 7:
-            removeComment(&sys);
-            break;
-        case 8:
-            displayStatistics(&sys);
-            break;
-        case 9:
-            if (sys.totalCount == 0) {
-                printf("还没有任何评论。\n");
-            } else {
-                printf("\n后序遍历（先子后父）：\n");
-                for (int i = 0; i < sys.rootCount; i++) {
-                    postOrderTraverse(sys.roots[i]);
+            case 1: // 添加主评论
+                inputCommentInfo(content, author);
+                {
+                    CommentNode* newComment = createCommentNode(
+                        system.nextId++, content, author
+                    );
+                    if (newComment != NULL) {
+                        addRootComment(&system, newComment);
+                    }
                 }
-            }
-            break;
-        case 0:
-            freeCommentSystem(&sys);
-            printf("已释放全部内存，再见！\n");
-            return 0;
-        default:
-            printf("[提示] 没有这个选项。\n");
-            break;
+                break;
+
+            case 2: // 添加回复
+                printf("请输入父评论ID：");
+                if (scanf("%d", &parentId) != 1) {
+                    printf("无效的选择，请重新输入！\n");
+                    while (getchar() != '\n') { }
+                    break;
+                }
+                getchar();
+
+                {
+                    CommentNode* parent = findCommentInSystem(&system, parentId);
+                    if (parent == NULL) {
+                        printf("未找到ID为 %d 的评论！\n", parentId);
+                        break;
+                    }
+
+                    inputCommentInfo(content, author);
+                    {
+                        CommentNode* newReply = createCommentNode(
+                            system.nextId++, content, author
+                        );
+                        if (newReply != NULL) {
+                            if (!addReply(parent, newReply)) {
+                                // 添加失败（如超过最大嵌套深度）时释放节点，避免内存泄漏
+                                free(newReply);
+                            }
+                        }
+                    }
+                }
+                break;
+
+            case 3: // 显示所有评论
+                displayAllComments(&system);
+                break;
+
+            case 4: // 查找评论
+                while (1) {
+                    showSearchMenu();
+                    if (scanf("%d", &subChoice) != 1) {
+                        printf("无效的选择，请重新输入！\n");
+                        if (feof(stdin)) goto main_menu;
+                        while (getchar() != '\n') { }
+                        continue;
+                    }
+                    getchar();
+
+                    switch (subChoice) {
+                        case 1: // 根据ID查找
+                            printf("请输入评论ID：");
+                            if (scanf("%d", &commentId) != 1) {
+                                printf("无效的选择，请重新输入！\n");
+                                while (getchar() != '\n') { }
+                                break;
+                            }
+                            getchar();
+
+                            {
+                                CommentNode* found = findCommentInSystem(&system, commentId);
+                                if (found != NULL) {
+                                    printf("\n找到评论：\n");
+                                    displayComment(found, 0);
+                                } else {
+                                    printf("未找到ID为 %d 的评论！\n", commentId);
+                                }
+                            }
+                            break;
+
+                        case 2: // 根据作者查找
+                            printf("请输入作者名称：");
+                            fgets(author, MAX_AUTHOR_LEN, stdin);
+                            author[strcspn(author, "\n")] = 0;
+
+                            printf("\n%s 的所有评论：\n", author);
+                            for (int i = 0; i < system.rootCount; i++) {
+                                CommentNode* results[100];
+                                int count = 0;
+                                findCommentsByAuthor(
+                                    system.rootComments[i],
+                                    author,
+                                    results,
+                                    &count,
+                                    100
+                                );
+
+                                for (int j = 0; j < count; j++) {
+                                    displayComment(results[j], 0);
+                                    printf("\n");
+                                }
+                            }
+                            break;
+
+                        case 0:
+                            goto main_menu;
+
+                        default:
+                            printf("无效的选择，请重新输入！\n");
+                            break;
+                    }
+                }
+                main_menu:
+                break;
+
+            case 5: // 删除评论
+                printf("请输入要删除的评论ID：");
+                if (scanf("%d", &commentId) != 1) {
+                    printf("无效的选择，请重新输入！\n");
+                    while (getchar() != '\n') { }
+                    break;
+                }
+                getchar();
+                deleteCommentFromSystem(&system, commentId);
+                break;
+
+            case 6: // 点赞评论
+                printf("请输入要点赞的评论ID：");
+                if (scanf("%d", &commentId) != 1) {
+                    printf("无效的选择，请重新输入！\n");
+                    while (getchar() != '\n') { }
+                    break;
+                }
+                getchar();
+
+                {
+                    CommentNode* target = findCommentInSystem(&system, commentId);
+                    if (target != NULL) {
+                        likeComment(target);
+                    } else {
+                        printf("未找到ID为 %d 的评论！\n", commentId);
+                    }
+                }
+                break;
+
+            case 7: // 统计信息
+                printf("\n========== 统计信息 ==========\n");
+                printf("主评论数量：%d\n", system.rootCount);
+                printf("总评论数量：%d\n", countTotalComments(&system));
+                if (system.rootCount > 0) {
+                    printf("平均每主评论回复数：%.2f\n",
+                            (float)(countTotalComments(&system) - system.rootCount) /
+                            system.rootCount);
+                }
+                printf("==============================\n\n");
+                break;
+
+            case 0: // 退出程序
+                printf("感谢使用，再见！\n");
+                goto cleanup;
+
+            default:
+                printf("无效的选择，请重新输入！\n");
         }
     }
+
+cleanup:
+    // 释放所有内存（正常退出与输入流结束都走这里）
+    for (int i = 0; i < system.rootCount; i++) {
+        deleteComment(system.rootComments[i]);
+    }
+    if (system.rootComments != NULL) {
+        free(system.rootComments);
+    }
+    return 0;
 }
+
+/* ======================= 第十阶段：测试和调试 =======================
+ * 编译：gcc comment_system.c -o comment_system
+ * 运行：./comment_system
+ * 提交：git add . && git commit -m "comments" && git push origin master
+ * ================================================================= */

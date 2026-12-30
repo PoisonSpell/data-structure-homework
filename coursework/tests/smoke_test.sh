@@ -11,7 +11,7 @@ pass=0
 assert_contains() {
     local file="$1"
     local expected="$2"
-    if grep -qF "$expected" "$file"; then
+    if grep -qF -- "$expected" "$file"; then
         pass=$((pass + 1))
         printf '  [PASS] %s\n' "$expected"
     else
@@ -51,26 +51,34 @@ assert_contains "$TMP/music.out" "感谢使用，再见！"
 
 echo "== 评论系统 =="
 printf '%s\n' \
-    1 小明 这个视频太好看了 \
-    2 1 小红 确实，已经三刷了 \
-    2 2 小刚 我也是 \
-    2 3 小美 同感 \
-    2 4 路人 还能回复吗 \
-    1 老王 借楼问一下 \
-    4 2 3 5 2 6 小红 9 8 \
-    7 2 8 0 \
+    1 这个视频太好看了 小明 \
+    2 1 确实，已经三刷了 小红 \
+    2 2 我也是 小刚 \
+    2 3 同感 小美 \
+    2 4 还能回复吗 路人 \
+    1 借楼问一下 老王 \
+    3 \
+    4 1 2 0 \
+    4 2 小红 0 \
+    6 2 \
+    7 \
+    5 2 \
+    7 \
+    0 \
     | "$TMP/comment_system" > "$TMP/comments.out"
 
-assert_contains "$TMP/comments.out" "主评论发布成功，编号 #1"
-assert_contains "$TMP/comments.out" "回复成功，编号 #2"
-assert_contains "$TMP/comments.out" "已到达最大嵌套深度（3 层回复），不能再回复 #4"
-assert_contains "$TMP/comments.out" "已为 #2 小红 的评论点赞，当前赞数：1"
-assert_contains "$TMP/comments.out" "全部评论（共 5 条，其中主评论 2 条、回复 3 条）"
-assert_contains "$TMP/comments.out" "作者「小红」的评论"
-assert_contains "$TMP/comments.out" "后序遍历（先子后父）"
-assert_contains "$TMP/comments.out" "最大嵌套深度：3 层"
-assert_contains "$TMP/comments.out" "已删除 #2 及其回复，共 3 条"
-assert_contains "$TMP/comments.out" "已释放全部内存，再见"
+assert_contains "$TMP/comments.out" "Add repley success！"
+assert_contains "$TMP/comments.out" "回复添加成功！"
+assert_contains "$TMP/comments.out" "超过最大嵌套深度（3层）！无法添加回复。"
+assert_contains "$TMP/comments.out" "========== 评论列表 =========="
+assert_contains "$TMP/comments.out" "--- 主评论 1 ---"
+assert_contains "$TMP/comments.out" "找到评论："
+assert_contains "$TMP/comments.out" "小红 的所有评论："
+assert_contains "$TMP/comments.out" "评论 2 点赞成功！当前点赞数：1"
+assert_contains "$TMP/comments.out" "主评论数量：2"
+assert_contains "$TMP/comments.out" "平均每主评论回复数：1.50"
+assert_contains "$TMP/comments.out" "评论 2 及其所有回复已删除！"
+assert_contains "$TMP/comments.out" "感谢使用，再见！"
 
 echo
 echo "全部通过：$pass 条断言"

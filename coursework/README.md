@@ -99,63 +99,92 @@ git push origin master
 
 源码：[`comment-system/comment_system.c`](comment-system/comment_system.c)
 
-### 数据结构
+### 数据结构（教程第二阶段）
 
 ```c
 typedef struct CommentNode {
-    int id;                        /* 全局唯一编号 */
-    char author[MAX_AUTHOR_LEN];
-    char content[MAX_CONTENT_LEN];
-    int likes;                     /* 点赞数 */
-    int depth;                     /* 0 = 主评论 */
-    struct CommentNode *parent;    /* 父评论，主评论为 NULL */
-    struct CommentNode **children; /* 回复动态数组 */
+    int id;                          // 评论ID（唯一标识）
+    char content[MAX_CONTENT_LEN];   // 评论内容（512）
+    char author[MAX_AUTHOR_LEN];     // 作者名称（64）
+    time_t timestamp;                // 时间戳
+    int likeCount;                   // 点赞数
+    struct CommentNode* parent;      // 父节点（NULL 表示主评论）
+    struct CommentNode** children;   // 子节点动态数组
     int childCount;
     int childCapacity;
+    int depth;                       // 嵌套深度（0 = 主评论）
 } CommentNode;
 
 typedef struct {
-    CommentNode **roots;           /* 森林：多条主评论 */
+    CommentNode** rootComments;      // 主评论数组（森林）
     int rootCount;
     int rootCapacity;
-    int nextId;
-    int totalCount;
+    int nextId;                      // 下一个可用ID
 } CommentSystem;
 ```
 
-- 每条评论是树上一个节点，回复是它的子节点，因此「评论 → 回复 → 回复的回复」自然形成多叉树；所有主评论组成一片森林。
-- 子节点用动态数组存放，容量不足时按 2 倍 `realloc`；`parent` 指针让删除时能 O(1) 定位到父节点。
-- 嵌套深度上限 `MAX_DEPTH = 3`：主评论 0 层，最深可到 3 层回复，第 4 层拒绝。
+- 子节点数组初始容量 `INIT_CHILDREN_CAPACITY = 4`，不够时按 2 倍 `realloc`。
+- `MAX_DEPTH = 3`：主评论 0 层，最深 3 层回复，第 4 层拒绝添加。
+- 所有主评论挂在 `rootComments` 数组里，每棵子树是一棵树，整体构成森林；`nextId` 从 1 开始自增分配唯一 ID。
 
-### 功能
+### 功能与菜单（教程第八阶段）
 
-| 功能 | 对应实现 |
-|---|---|
-| 发布主评论 | `addRootComment`（森林根数组扩容 + 尾插） |
-| 回复评论 | `addReply`（查找父节点、校验深度、子数组扩容、挂接） |
-| 查看全部评论 | `displayAllComments` + `preOrderTraverse`（先序，按层级缩进） |
-| 后序遍历 | `postOrderTraverse`（先子后父，与释放/统计的自底向上顺序一致） |
-| 按编号查看 | `findCommentById`（递归先序查找）+ 子树遍历 |
-| 按作者搜索 | `searchInSubtree`（递归收集全部命中） |
-| 点赞 | `likeComment` |
-| 删除 | `deleteComment`（先统计子树条数，从父数组/森林中摘除，再递归 `free`） |
-| 统计 | 主评论数、评论总数、回复数、最大嵌套深度、下一个可用编号 |
+主菜单 7 项：添加主评论、添加回复、显示所有评论、查找评论、删除评论、点赞评论、统计信息；查找子菜单 3 项：根据 ID 查找、根据作者查找、返回主菜单。
+
+| 菜单 | 操作 | 关键函数 |
+|---|---|---|
+| 添加主评论 | 输入内容与作者，挂到森林 | `createCommentNode` + `addRootComment` |
+| 添加回复 | 输入父评论 ID、内容、作者 | `findCommentInSystem` + `addReply` |
+| 显示所有评论 | 前序遍历，按层级缩进显示 | `displayAllComments` / `displayComment` |
+| 查找评论 | 根据 ID / 根据作者 | `findCommentById`、`findCommentInSystem`、`findCommentsByAuthor` |
+| 删除评论 | 级联删除整棵回复子树 | `deleteCommentFromSystem` / `deleteComment` / `removeFromParent` |
+| 点赞评论 | 点赞数 +1 | `likeComment` |
+| 统计信息 | 主评论数、总评论数、平均回复数 | `countTotalComments` / `countAllComments` |
+
+后序遍历 `postOrderTraverse`（带 `visit` 函数指针）与 `getTreeDepth` 按教程要求实现，主程序流程与教程一致，未额外调用。
+
+### 与教程阶段对应
+
+| 阶段 | 内容 | 落点 |
+|---|---|---|
+| 一 | 头文件 + 宏定义（`MAX_CONTENT_LEN`/`MAX_AUTHOR_LEN`/`MAX_DEPTH`/`INIT_CHILDREN_CAPACITY`） | 文件头 |
+| 二 | `CommentNode` / `CommentSystem` | 数据结构区 |
+| 三 | `createCommentNode`、`addReply`、`initCommentSystem`、`addRootComment` | 树的基本操作区 |
+| 四 | `displayComment`（前序）、`postOrderTraverse`（后序）、`displayAllComments` | 遍历区 |
+| 五 | `findCommentById`、`findCommentInSystem`、`findCommentsByAuthor` | 查找区 |
+| 六 | `removeFromParent`、`deleteComment`、`deleteCommentFromSystem` | 删除区 |
+| 七 | `countAllComments`、`countTotalComments`、`getTreeDepth`、`likeComment`、`inputCommentInfo` | 统计与辅助区 |
+| 八 | `showMainMenu`、`showSearchMenu` | 菜单区 |
+| 九 | `main` 主循环（查找子菜单、退出释放内存） | 文件末尾 |
+| 十 | 编译运行与提交命令 | README 与文件尾注释 |
 
 ### 编译运行
 
+按教程第十阶段：
+
 ```bash
-cd comment-system
-gcc -Wall -Wextra comment_system.c -o comment_system
+gcc comment_system.c -o comment_system
 ./comment_system
 ```
 
-### 实现要点
+教程的提交命令（仓库根目录执行，本仓库分支为 `main`）：
 
-- 递归遍历是核心：`preOrderTraverse` 负责「显示」，`postOrderTraverse` 负责体现「自底向上」的顺序，`freeCommentTree` 与 `deleteComment` 的计数都依赖同样的递归结构。
-- 删除一条评论会连同它下面的整棵回复子树一起删除，删除前先用 `countComments` 算出受影响条数，同步更新 `totalCount`。
-- 编号由 `CommentSystem.nextId` 统一分配，删除后不回收，避免编号复用造成误操作。
+```bash
+git add .
+git commit -m "comments"
+git push origin main
+```
 
----
+### 与教程原文的差异（均为可编译 / 可运行性修正）
+
+| # | 教程写法 | 本项目 | 原因 |
+|---|---|---|---|
+| 1 | 先 `createCommentNode` 再 `addReply`，深度超限时节点不释放 | `addReply` 失败时 `free(newReply)` | 第 4 层回复被拒绝时该节点泄漏（ASan 可复现） |
+| 2 | 退出释放内存写在 `case 0` 里 | 抽到 `main` 末尾的 `cleanup` 标签，正常退出与输入流结束都会释放 | 脚本输入到 EOF 时也不泄漏 |
+| 3 | `scanf` 后直接 `getchar()`，输入非数字会空转 | 判断 `scanf` 返回值，清空本行后重试 | 保证脚本化自测不会卡死 |
+| 4 | 查找子菜单没有 `default` 分支 | 增加"无效的选择，请重新输入！" | 输入越界选项时给出提示 |
+| 5 | `addRootComment` 成功提示为 `Add repley success！` | 保留原文 | 与教程一致（原文拼写如此） |
+| 6 | `postOrderTraverse`、`getTreeDepth` 已实现但主程序未调用 | 保留实现 | 教程附录要求存在，主程序流程与教程一致 |
 
 ## 三、测试
 
@@ -166,7 +195,7 @@ bash tests/smoke_test.sh
 脚本会用 `-Wall -Wextra` 编译两个程序，喂入脚本化的操作序列，并断言关键输出：
 
 - 音乐播放器：添加 3 首 → 显示 → 排序 → 查询 → 修改（改名，歌手/专辑回车保持）→ 删除 → 加入播放队列 → 显示 → 打乱 → 播放下一首 → 查看历史 → 随机播放 → 退出释放内存，共 12 条断言；
-- 评论系统：发布主评论 → 连续回复到第 4 层被拒绝 → 点赞 → 查看全部 → 按作者搜索 → 后序遍历 → 统计 → 删除子树 → 统计。
+- 评论系统：添加主评论 → 连续回复到第 4 层被拒绝 → 显示全部 → 按 ID 查找 → 按作者查找 → 点赞 → 统计 → 删除整棵回复子树 → 统计，共 12 条断言。
 
 此外开发过程中用 `-fsanitize=address,undefined` 跑过同样的操作序列，无内存错误、无未定义行为、退出时无内存泄漏。
 
