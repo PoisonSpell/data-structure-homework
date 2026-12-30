@@ -4,7 +4,7 @@
 
 | 目录 | 内容 | 主要数据结构 | 对应教程 |
 |---|---|---|---|
-| [`music-player/`](music-player/music_player.c) | 简易音乐播放器 | 单链表 + 链式队列 + 链式栈 | 《C版本-音乐播放器实现步骤》 |
+| [`music-play/`](music-play/music_player.c) | 简易音乐播放器 | 单链表 + 链式队列 + 链式栈 | 《C版本-音乐播放器实现步骤》 |
 | [`comment-system/`](comment-system/comment_system.c) | 模拟抖音评论系统 | 多叉树（森林），子节点动态数组 | 《模拟抖音评论系统实现》 |
 
 教程原文（飞书文档）：
@@ -18,7 +18,7 @@
 
 ## 一、简易音乐播放器
 
-源码：[`music-player/music_player.c`](music-player/music_player.c)
+源码：[`music-play/music_player.c`](music-play/music_player.c)
 
 ### 数据结构（教程第二阶段）
 
@@ -187,7 +187,7 @@ bash tests/smoke_test.sh
 ```
 .
 ├── README.md
-├── music-player/
+├── music-play/
 │   └── music_player.c
 ├── comment-system/
 │   └── comment_system.c

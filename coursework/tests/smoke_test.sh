@@ -23,7 +23,7 @@ assert_contains() {
 }
 
 echo "== 编译 =="
-gcc -Wall -Wextra -std=c11 "$ROOT/music-player/music_player.c" -o "$TMP/music_player"
+gcc -Wall -Wextra -std=c11 "$ROOT/music-play/music_player.c" -o "$TMP/music_player"
 gcc -Wall -Wextra -std=c11 "$ROOT/comment-system/comment_system.c" -o "$TMP/comment_system"
 
 echo "== 音乐播放器 =="

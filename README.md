@@ -4,7 +4,7 @@
 
 | 目录 | 内容 | 主要数据结构 | 对应教程 |
 |---|---|---|---|
-| [`coursework/music-player/`](coursework/music-player/music_player.c) | 简易音乐播放器 | 单链表 + 链式队列 + 链式栈 | 《C版本-音乐播放器实现步骤》 |
+| [`coursework/music-play/`](coursework/music-play/music_player.c) | 简易音乐播放器 | 单链表 + 链式队列 + 链式栈 | 《C版本-音乐播放器实现步骤》 |
 | [`coursework/comment-system/`](coursework/comment-system/comment_system.c) | 模拟抖音评论系统 | 多叉树（森林），子节点动态数组 | 《模拟抖音评论系统实现》 |
 
 每个课程设计的功能说明、数据结构设计、实现要点和已知限制，见 [`coursework/README.md`](coursework/README.md)。
@@ -13,7 +13,7 @@
 
 ```bash
 # 课程设计 1：音乐播放器
-cd coursework/music-player
+cd coursework/music-play
 gcc -Wall -Wextra music_player.c -o music_player
 ./music_player
 
@@ -39,7 +39,7 @@ bash coursework/tests/smoke_test.sh
 .
 └── coursework/
     ├── README.md              # 两份作业的详细说明
-    ├── music-player/
+    ├── music-play/
     │   └── music_player.c
     ├── comment-system/
     │   └── comment_system.c
