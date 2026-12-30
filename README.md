@@ -4,7 +4,7 @@
 
 | 目录 | 内容 | 主要数据结构 | 对应教程 |
 |---|---|---|---|
-| [`coursework/music-player/`](coursework/music-player/music_player.c) | 简易音乐播放器 | 单链表 + 链式队列 + 两个队列模拟的栈 | 《C版本-音乐播放器实现步骤》 |
+| [`coursework/music-player/`](coursework/music-player/music_player.c) | 简易音乐播放器 | 单链表 + 链式队列 + 链式栈 | 《C版本-音乐播放器实现步骤》 |
 | [`coursework/comment-system/`](coursework/comment-system/comment_system.c) | 模拟抖音评论系统 | 多叉树（森林），子节点动态数组 | 《模拟抖音评论系统实现》 |
 
 每个课程设计的功能说明、数据结构设计、实现要点和已知限制，见 [`coursework/README.md`](coursework/README.md)。
@@ -31,7 +31,7 @@ Windows + MinGW 控制台为 GBK 时，编译追加 `-fexec-charset=GBK`，否�
 bash coursework/tests/smoke_test.sh
 ```
 
-脚本用 `-Wall -Wextra` 编译两个程序，喂入脚本化操作序列并断言 20 条关键输出；开发过程中另用 `-fsanitize=address,undefined` 验证过无内存错误、无未定义行为、退出无内存泄漏。
+脚本用 `-Wall -Wextra` 编译两个程序，喂入脚本化操作序列并断言 22 条关键输出；开发过程中另用 `-fsanitize=address,undefined` 验证过无内存错误、无未定义行为、退出无内存泄漏。
 
 ## 仓库结构
 

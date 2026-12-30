@@ -31,22 +31,23 @@ printf '%s\n' \
     1 1 晴天 周杰伦 叶惠美 \
     1 夜曲 周杰伦 十一月的萧邦 \
     1 稻香 周杰伦 魔杰座 \
-    5 6 7 晴天 7 夜曲 7 晴天 0 \
-    2 3 4 2 0 \
-    3 1 2 3 1 0 \
-    4 5 0 \
+    5 6 4 晴天 3 晴天 "晴天(现场版)" "" "" 2 稻香 5 0 \
+    2 1 "晴天(现场版)" 1 夜曲 2 4 2 0 \
+    4 3 5 0 \
     | "$TMP/music_player" > "$TMP/music.out"
 
-assert_contains "$TMP/music.out" "已添加《晴天》"
-assert_contains "$TMP/music.out" "歌曲库（共 3 首）"
-assert_contains "$TMP/music.out" "已按歌名排序"
-assert_contains "$TMP/music.out" "《夜曲》已加入播放队列"
-assert_contains "$TMP/music.out" "播放队列已重新打乱"
-assert_contains "$TMP/music.out" "♪ 正在播放：晴天 - 周杰伦"
-assert_contains "$TMP/music.out" "播放历史（最新在最上面，共 1 首）"
-assert_contains "$TMP/music.out" "最近播放的是："
-assert_contains "$TMP/music.out" "已撤销最近一条播放记录"
-assert_contains "$TMP/music.out" "已释放全部内存，再见"
+assert_contains "$TMP/music.out" "歌曲 \"晴天\" 添加成功！"
+assert_contains "$TMP/music.out" "========== 歌曲列表 =========="
+assert_contains "$TMP/music.out" "歌曲列表已按名称排序！"
+assert_contains "$TMP/music.out" "找到歌曲："
+assert_contains "$TMP/music.out" "修改成功！"
+assert_contains "$TMP/music.out" "歌曲 \"稻香\" 删除成功！"
+assert_contains "$TMP/music.out" "歌曲 \"晴天(现场版)\" 已添加到播放队列！"
+assert_contains "$TMP/music.out" "播放队列已随机打乱！"
+assert_contains "$TMP/music.out" "队列中共有 2 首歌曲"
+assert_contains "$TMP/music.out" "正在播放："
+assert_contains "$TMP/music.out" "历史记录中共有 1 首歌曲"
+assert_contains "$TMP/music.out" "感谢使用，再见！"
 
 echo "== 评论系统 =="
 printf '%s\n' \

@@ -4,7 +4,7 @@
 
 | 目录 | 内容 | 主要数据结构 | 对应教程 |
 |---|---|---|---|
-| [`music-player/`](music-player/music_player.c) | 简易音乐播放器 | 单链表 + 链式队列 + 两个队列模拟的栈 | 《C版本-音乐播放器实现步骤》 |
+| [`music-player/`](music-player/music_player.c) | 简易音乐播放器 | 单链表 + 链式队列 + 链式栈 | 《C版本-音乐播放器实现步骤》 |
 | [`comment-system/`](comment-system/comment_system.c) | 模拟抖音评论系统 | 多叉树（森林），子节点动态数组 | 《模拟抖音评论系统实现》 |
 
 教程原文（飞书文档）：
@@ -20,43 +20,78 @@
 
 源码：[`music-player/music_player.c`](music-player/music_player.c)
 
-### 数据结构
+### 数据结构（教程第二阶段）
 
 ```
-歌曲库（单链表）      ListNode: Song + next
-播放队列（链式队列）  Queue: front + rear + size，节点为 QueueNode
-播放历史（双队列栈）  Stack: in（数据队列）+ tmp（中转队列）+ size
+歌曲列表（单链表）   ListNode: Song + next
+播放队列（链式队列） Queue: front + rear + size，节点为 QueueNode
+播放历史（链式栈）   Stack: top + size，节点为 StackNode
 ```
 
-- **歌曲库**用单链表，尾插保持添加顺序；删除头节点时用 `ListNode **` 才能改到调用方的头指针。
-- **播放队列**用链式队列，`front` 出队、`rear` 入队；队列删空时必须把 `rear` 一并置空。
-- **播放历史**按教程要求用**两个队列模拟一个栈**：新记录进 `in` 的队尾；`pop` 把前 n-1 个搬到 `tmp`，剩下那个出队，再交换两个队列；`peek` 取完栈顶要先搬回其余元素、再把栈顶补到队尾，顺序才不会翻转。
-- 播放历史最多保留 `MAX_HISTORY`（50）条，超出时丢弃最早的一条。
+- `Song` 三个字段与教程步骤 2.1 一致；链表尾插，删除和排序需要二级指针 `ListNode **` 才能改到调用方的头指针。
+- 播放队列：`rear` 入队、`front` 出队；出队到空时 `front` 与 `rear` 同时置空。
+- 播放历史：`top` 指向最新一条，`push` 头插、`pop` 头删，后进先出。
 
-### 功能
+### 功能与菜单（教程第七阶段）
 
-| 模块 | 操作 |
+主菜单 5 项：歌曲管理、播放队列管理、播放历史查看、播放歌曲（从队列中播放）、随机播放（从歌曲列表中随机选择）。
+
+| 菜单 | 操作 |
 |---|---|
-| 歌曲库 | 添加、删除、修改（回车保留原值）、按歌名查询、显示全部、按歌名排序（冒泡）、加入播放队列 |
-| 播放队列 | 按歌名加入、播放下一首（出队并入历史）、显示、Fisher-Yates 打乱、清空 |
-| 播放历史 | 显示（最新在最上面）、查看最近播放（peek）、撤销最近一条（pop）、清空 |
-| 其他 | 从歌曲库随机播放、退出时释放全部堆内存 |
+| 歌曲管理 | 添加、删除、修改（回车保持原值）、查询、显示所有、按名称排序 |
+| 播放队列管理 | 添加歌曲到播放队列、显示、清空、随机打乱（Fisher-Yates） |
+| 播放历史 | 显示（最后播放的在最上面） |
+
+### 与教程阶段对应
+
+| 阶段 | 内容 | 落点 |
+|---|---|---|
+| 一 | 头文件 + 宏定义（`MAX_NAME_LEN` / `MAX_ARTIST_LEN` / `MAX_ALBUM_LEN` = 100） | 文件头 |
+| 二 | `Song` / `ListNode` / `QueueNode` + `Queue` / `StackNode` + `Stack` | 数据结构区 |
+| 三 | `createListNode`、`addSongToList`、`findSongInList`、`deleteSongFromList`、`displayAllSongs`、`modifySongInList`、`sortSongsByName` | 链表操作区 |
+| 四 | `initQueue`、`enqueue`、`dequeue`、`displayQueue`、`clearQueue`、`shuffleQueue` | 队列操作区 |
+| 五 | `initStack`、`push`、`pop`、`displayStack`、`clearStack` | 栈操作区 |
+| 六 | `inputSong`、`getListLength`、`getRandomSong` | 辅助函数区 |
+| 七 | `showMainMenu`、`showSongMenu`、`showQueueMenu` | 菜单区 |
+| 八 | `main` 主循环（嵌套子菜单、退出时释放链表/队列/栈） | 文件末尾 |
+| 九 | 编译运行与提交命令 | README 与文件尾注释 |
 
 ### 编译运行
 
+按教程第九阶段（Windows + MinGW）：
+
 ```bash
-cd music-player
+gcc music_player.c -o music_player.exe -fexec-charset=GBK
+./music_player.exe
+```
+
+Linux / macOS（终端为 UTF-8）：
+
+```bash
 gcc -Wall -Wextra music_player.c -o music_player
 ./music_player
 ```
 
-Windows + MinGW 控制台为 GBK 时，编译追加 `-fexec-charset=GBK`，否则中文显示为乱码。
+教程的提交命令（仓库根目录执行）：
 
-### 实现要点
+```bash
+git add .
+git commit -m "music play"
+git push origin master
+```
 
-- 所有输入走 `fgets` + `sscanf`，不用裸 `scanf("%d")`，避免残留换行导致后续读串为空；输入超长时会丢弃本行剩余字符。
-- 栈内部搬运数据用 `enqueueQuiet` / `dequeueQuiet`，不打印提示，避免刷屏。
-- 表格输出按 UTF-8 码点估算显示宽度（中文算 2 列），解决 `printf("%-20s")` 按字节补齐导致的中文列错位。
+教程原文推送 `master`；本仓库默认分支是 `main`，实际提交时最后一行用 `git push origin main`。
+
+### 与教程原文的差异（均为可编译 / 可运行性修正）
+
+| # | 教程写法 | 本项目 | 原因 |
+|---|---|---|---|
+| 1 | 宏 `MAX_*_LEN` 为 100，`Song` 字段 `char[50]`，`inputSong` 按 100 读入 | 字段仍为 `char[50]`，`inputSong` 按 `sizeof(字段)` 读入 | 按 100 读入 50 字节字段会缓冲区溢出 |
+| 2 | `dequeue` / `clearQueue` / `clearStack` 未校验队列、栈指针本身 | 增加 `queue == NULL` / `stack == NULL` 判断 | 步骤 4.3、4.5 注释要求"判断入参" |
+| 3 | 主菜单 case 5「随机播放」调用 `shuffleQueue` | 调用 `getRandomSong` 播放并压入播放历史 | 附录列出 `getRandomSong` 但正文未实现，且菜单文案是"从歌曲列表中随机选择" |
+| 4 | `modifySongInList` 只实现名称，歌手 / 专辑用注释省略 | 三个字段都实现 | 步骤 3.6 的"类似地处理歌手和专辑" |
+| 5 | `scanf("%d")` 后直接 `getchar()`，输入非数字会反复空转 | 判断 `scanf` 返回值，清空本行后重试 | 保证脚本化自测不会卡死 |
+| 6 | 表格用 `%-30s` 按字节补齐 | 保留原写法 | 与教程一致；中文列会错位，见已知限制 |
 
 ---
 
@@ -130,7 +165,7 @@ bash tests/smoke_test.sh
 
 脚本会用 `-Wall -Wextra` 编译两个程序，喂入脚本化的操作序列，并断言关键输出：
 
-- 音乐播放器：添加 3 首 → 显示 → 排序 → 加入播放队列 → 打乱 → 播放下一首 → 播放历史显示/peek/pop → 随机播放 → 退出释放内存；
+- 音乐播放器：添加 3 首 → 显示 → 排序 → 查询 → 修改（改名，歌手/专辑回车保持）→ 删除 → 加入播放队列 → 显示 → 打乱 → 播放下一首 → 查看历史 → 随机播放 → 退出释放内存，共 12 条断言；
 - 评论系统：发布主评论 → 连续回复到第 4 层被拒绝 → 点赞 → 查看全部 → 按作者搜索 → 后序遍历 → 统计 → 删除子树 → 统计。
 
 此外开发过程中用 `-fsanitize=address,undefined` 跑过同样的操作序列，无内存错误、无未定义行为、退出时无内存泄漏。
@@ -140,7 +175,8 @@ bash tests/smoke_test.sh
 ## 四、已知限制
 
 - 排序用 `strcmp`，即字节序而非拼音序（如「夜曲」排在「晴天」前）。
-- 中文列宽按码点估算（CJK 记 2 列），个别符号可能与终端实际渲染略有偏差。
+- 表格按教程用 `%-30s` 按字节补齐，中文列会错位（GBK 下每汉字 2 字节、UTF-8 下 3 字节，都不是显示列宽）。
+- `Song` 每个字段上限 50 字节，超长输入会被截断；`MAX_*_LEN` 仍是教程定义的 100，用于输入缓冲区。
 - 数据只存在内存里，程序退出即清空；题目未要求文件持久化。
 - 评论内容上限 512 字节、作者名上限 64 字节，超出部分会被截断。
 
