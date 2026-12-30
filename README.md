@@ -9,6 +9,8 @@
 
 每个课程设计的功能说明、数据结构设计、实现要点和已知限制，见 [`coursework/README.md`](coursework/README.md)。
 
+作业一的课程设计报告（Word 文档、运行截图、运行记录）在 [`coursework/report/作业一/`](coursework/report/作业一/)。
+
 ## 编译与运行
 
 ```bash
@@ -43,6 +45,8 @@ bash coursework/tests/smoke_test.sh
     │   └── music_player.c
     ├── comment-system/
     │   └── comment_system.c
+    ├── report/
+    │   └── 作业一/            # 课程设计报告 docx、运行截图、运行记录
     └── tests/
         └── smoke_test.sh
 ```
